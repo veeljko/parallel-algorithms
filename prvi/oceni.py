@@ -65,5 +65,4 @@ def oceni(seq):
 # Exact match works cleanly
 print("Pure Delta Profile:", oceni("TEIYQAGSTPCNGVEGFNCYFPLQSYGFQPTN"))
 
-# Chaotic broken sequence naturally drops to zero via the viability decay multiplier
 print("Biologically Broken (RWRW...):", oceni("RWRWRWRWRWRWRWRWRWRWRWRWRWRWRWRW"))
