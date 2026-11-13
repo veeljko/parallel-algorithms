@@ -1,107 +1,25 @@
+from concurrent.futures import ThreadPoolExecutor
 from math import comb, inf, isfinite
 
-from nasumicni_izbor import rng
-from oceni import oceni
+from generisanje_kandidata import (
+    StanjeGenerisanja,
+    alfabet,
+    generisi_novog_kandidata,
+    mutiraj_poasonovo,
+    mutiraj_sekvencu,
+    oceni_sekvence,
+)
 
-alfabet: str = "ACDEFGHIKLMNPQRSTVWY"
 populacija: list[str] = []
 pareto_arhiva: list[str] = []
-evidencija: dict[str, tuple[float, float, float] | None] = {}
-broj_evaluacija: int = 0
+stanje = StanjeGenerisanja()
+evidencija = stanje.evidencija
 
 pocetna_sekvenca: str = "TEIYQAGSTPCNGVEGFNCYFPLQSYGFQPTN"
 
 
 class NemaNovihKandidata(RuntimeError):
     """Zadati broj uzastopnih pokusaja dao je samo poznate sekvence."""
-
-
-def oceni_sekvence(sekvence: list[str]) -> None:
-    """Oceni nove sekvence, preskacuci ocenjene i one koje su u obradi."""
-    global broj_evaluacija
-    for sekvenca in sekvence:
-        if sekvenca in evidencija:
-            continue
-        evidencija[sekvenca] = None
-        try:
-            broj_evaluacija += 1
-            ocene = tuple(oceni(sekvenca))
-            if len(ocene) != 3:
-                raise ValueError("Funkcija oceni mora da vrati tacno tri ocene.")
-            evidencija[sekvenca] = ocene
-        finally:
-            if evidencija[sekvenca] is None:
-                del evidencija[sekvenca]
-
-
-def mutiraj_sekvencu(sekvenca: str, k: int) -> str:
-    """Promeni od 1 do k razlicitih pozicija, svaki put drugim znakom."""
-    if not 1 <= k <= len(sekvenca):
-        raise ValueError("k mora biti izmedju 1 i duzine sekvence.")
-    if any(znak not in alfabet for znak in sekvenca):
-        raise ValueError("Sekvenca sme da sadrzi samo znakove iz alfabeta.")
-
-    mutant = list(sekvenca)
-    broj_promena = int(rng.integers(1, k + 1))
-    for pozicija in rng.choice(len(sekvenca), size=broj_promena, replace=False):
-        zamene = alfabet.replace(sekvenca[pozicija], "")
-        mutant[pozicija] = str(rng.choice(list(zamene)))
-    return "".join(mutant)
-
-
-def mutiraj_poasonovo(sekvenca: str, lam: float = 2.0) -> str:
-    """Mutiraj s razlicitih pozicija, gde je s ~ Poisson(lam)."""
-    if not isfinite(lam) or lam < 0:
-        raise ValueError("Parametar lam mora biti konacan i nenegativan.")
-    if any(znak not in alfabet for znak in sekvenca):
-        raise ValueError("Sekvenca sme da sadrzi samo znakove iz alfabeta.")
-
-    broj_promena = min(int(rng.poisson(lam)), len(sekvenca))
-    mutant = list(sekvenca)
-    for pozicija in rng.choice(len(sekvenca), size=broj_promena, replace=False):
-        zamene = alfabet.replace(sekvenca[pozicija], "")
-        mutant[pozicija] = str(rng.choice(list(zamene)))
-    return "".join(mutant)
-
-
-def generisi_novog_kandidata(
-    lam: float = 2.0, maks_pokusaja: int = 100
-) -> str:
-    """Vrati novog, ocenjenog kandidata dobijenog ukrstanjem i mutacijom.
-
-    Roditelji se biraju iz trenutne populacije, a ukrstanje koristi jednu
-    nasumicnu tacku preseka. Duplikati se odbacuju pre evaluacije.
-    Ogranicenje broja pokusaja sprecava beskrajno generisanje duplikata.
-    """
-    if not isfinite(lam) or lam < 0:
-        raise ValueError("Parametar lam mora biti konacan i nenegativan.")
-    if maks_pokusaja < 1:
-        raise ValueError("Broj pokusaja mora biti pozitivan.")
-
-    roditelji = list(dict.fromkeys(populacija))
-    if len(roditelji) < 2:
-        raise ValueError("Potrebna su bar dva razlicita kandidata u populaciji.")
-    duzina = len(roditelji[0])
-    if duzina < 2 or any(len(s) != duzina for s in roditelji):
-        raise ValueError("Roditelji moraju imati istu duzinu od bar dva znaka.")
-    if any(znak not in alfabet for s in roditelji for znak in s):
-        raise ValueError("Roditelji smeju da sadrze samo znakove iz alfabeta.")
-
-    for _ in range(maks_pokusaja):
-        i, j = rng.choice(len(roditelji), size=2, replace=False)
-        prvi, drugi = roditelji[i], roditelji[j]
-        presek = int(rng.integers(1, duzina))
-        kandidat = mutiraj_poasonovo(prvi[:presek] + drugi[presek:], lam)
-        if kandidat in evidencija:
-            continue
-
-        # Evaluator oznacava kandidata kao zauzetog pre poziva oceni.
-        oceni_sekvence([kandidat])
-        return kandidat
-
-    raise NemaNovihKandidata(
-        f"Nije pronadjen nov kandidat posle {maks_pokusaja} pokusaja."
-    )
 
 
 def generisi_populaciju(n: int, k: int) -> list[str]:
@@ -135,7 +53,7 @@ def generisi_populaciju(n: int, k: int) -> list[str]:
 def __init__(k: int, n: int) -> list[str]:
     """Inicijalizuj populaciju velicine n i kesiraj njene ocene."""
     populacija[:] = generisi_populaciju(n, k)
-    oceni_sekvence(populacija)
+    oceni_sekvence(populacija, stanje)
     return populacija
 
 
@@ -152,7 +70,7 @@ def dominira(
 def rangiraj_sekvence(sekvence: list[str]) -> list[list[str]]:
     """Vrati Pareto slojeve bez duplikata i sekvenci koje su jos u obradi."""
     kandidati = list(dict.fromkeys(sekvence))
-    oceni_sekvence(kandidati)
+    oceni_sekvence(kandidati, stanje)
     kandidati = [s for s in kandidati if evidencija[s] is not None]
     dominirani: dict[str, list[str]] = {s: [] for s in kandidati}
     broj_dominatora = {s: 0 for s in kandidati}
@@ -183,7 +101,7 @@ def rangiraj_sekvence(sekvence: list[str]) -> list[list[str]]:
 def mera_razudjenosti(sekvence: list[str]) -> list[str]:
     """Sortiraj sloj po razudjenosti, preskacuci sekvence jos u obradi."""
     kandidati = list(dict.fromkeys(sekvence))
-    oceni_sekvence(kandidati)
+    oceni_sekvence(kandidati, stanje)
     kandidati = [s for s in kandidati if evidencija[s] is not None]
     if len(kandidati) <= 2:
         # Svi kandidati su krajnji i imaju beskonacnu meru.
@@ -233,12 +151,12 @@ def azuriraj(novi_kandidati: list[str]) -> None:
     pareto_arhiva[:] = slojevi[0]
     populacija[:] = nova_populacija
 
-
 def next_iteracija(
     m: int,
     lam: float = 2.0,
     budzet_evaluacija: int | None = None,
     g: int = 100,
+    broj_niti: int = 1,
 ) -> list[str]:
     """Prikupi m novih ocenjenih kandidata, pa azuriraj populaciju i arhivu.
 
@@ -252,6 +170,8 @@ def next_iteracija(
         raise ValueError("m mora biti pozitivan.")
     if g < 1:
         raise ValueError("g mora biti pozitivan.")
+    if broj_niti < 1:
+        raise ValueError("Broj niti mora biti pozitivan.")
     if not isfinite(lam) or lam < 0:
         raise ValueError("Parametar lam mora biti konacan i nenegativan.")
     if budzet_evaluacija is not None and budzet_evaluacija < 0:
@@ -259,16 +179,22 @@ def next_iteracija(
     if not populacija:
         raise ValueError("Najpre inicijalizuj populaciju.")
 
-    novi_kandidati: list[str] = []
-    while len(novi_kandidati) < m:
-        if budzet_evaluacija is not None and broj_evaluacija >= budzet_evaluacija:
-            break
-        try:
-            kandidat = generisi_novog_kandidata(lam=lam, maks_pokusaja=g)
-        except NemaNovihKandidata:
-            break
-        novi_kandidati.append(kandidat)
+    with stanje.mutex:
+        stanje.max_broj_evaluacija = budzet_evaluacija
+        stanje.maks_pokusaja = g
 
+    novi_kandidati: list[str] = []
+    with ThreadPoolExecutor(max_workers=broj_niti) as executor:
+        poslovi = [
+            executor.submit(
+                generisi_novog_kandidata, populacija, novi_kandidati, m, stanje, lam
+            )
+            for _ in range(broj_niti)
+        ]
+        for posao in poslovi:
+            posao.result()
+
+    # Sve zapocete evaluacije su zavrsene, pa nema None ocena u ovom skupu.
     azuriraj(novi_kandidati)
     return novi_kandidati
 
@@ -280,6 +206,7 @@ def optimizuj(
     budzet_evaluacija: int,
     lam: float = 2.0,
     g: int = 100,
+    broj_niti: int = 1,
 ) -> dict[str, tuple[float, float, float]]:
     """Pokreni novu optimizaciju i vrati Pareto arhivu sa njenim ocenama.
 
@@ -292,13 +219,14 @@ def optimizuj(
     prazne jednom na pocetku, a zatim zadrzavaju kroz sve iteracije.
     Postojeci NumPy generator se ne kreira ponovo.
     """
-    global broj_evaluacija
     if n < 2:
         raise ValueError("Za izbor dva razlicita roditelja n mora biti bar 2.")
     if m < 1:
         raise ValueError("m mora biti pozitivan.")
     if g < 1:
         raise ValueError("g mora biti pozitivan.")
+    if broj_niti < 1:
+        raise ValueError("Broj niti mora biti pozitivan.")
     if not isfinite(lam) or lam < 0:
         raise ValueError("Parametar lam mora biti konacan i nenegativan.")
     if budzet_evaluacija < n:
@@ -307,14 +235,19 @@ def optimizuj(
     pocetna_populacija = generisi_populaciju(n, k)
     evidencija.clear()
     pareto_arhiva.clear()
-    broj_evaluacija = 0
+    stanje.broj_evaluacija = 0
+    stanje.max_broj_evaluacija = budzet_evaluacija
+    stanje.maks_pokusaja = g
+    stanje.pokusaji_count = 0
+    stanje.zaustavi.clear()
     populacija[:] = pocetna_populacija
-    oceni_sekvence(populacija)
+    oceni_sekvence(populacija, stanje)
     pareto_arhiva[:] = rangiraj_sekvence(populacija)[0]
 
-    while broj_evaluacija < budzet_evaluacija:
+    while stanje.broj_evaluacija < stanje.max_broj_evaluacija and not stanje.zaustavi.is_set():
         novi_kandidati = next_iteracija(
-            m=m, lam=lam, budzet_evaluacija=budzet_evaluacija, g=g
+            m=m, lam=lam, budzet_evaluacija=budzet_evaluacija, g=g,
+            broj_niti=broj_niti,
         )
         if len(novi_kandidati) < m:
             # Iteracija je vec sacuvala sve do tada ocenjene kandidate.
@@ -328,6 +261,35 @@ def optimizuj(
     return rezultat
 
 
+def main(
+    n: int = 100,
+    k: int = 3,
+    m: int = 50,
+    budzet_evaluacija: int = 1000,
+    lam: float = 2.0,
+    g: int = 100,
+    broj_niti: int = 1,
+) -> dict[str, tuple[float, float, float]]:
+    """Pokreni optimizaciju, ispisi rezultate i vrati ocenjena Pareto resenja."""
+    rezultat = optimizuj(
+        n=n,
+        k=k,
+        m=m,
+        budzet_evaluacija=budzet_evaluacija,
+        lam=lam,
+        g=g,
+        broj_niti=broj_niti,
+    )
+
+    print(f"Broj evaluacija: {stanje.broj_evaluacija}")
+    print(f"Velicina populacije: {len(populacija)}")
+    print(f"Broj resenja u Pareto arhivi: {len(rezultat)}")
+    for sekvenca, ocene in rezultat.items():
+        print(f"{sekvenca}: {ocene}")
+
+    return rezultat
 
 
+if __name__ == "__main__":
+    main()
 
