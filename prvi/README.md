@@ -111,13 +111,6 @@ Posebna citacka nit po Pipe-u dozvoljava koordinatoru da prati rokove dok je `re
 
 Glavni proces spaja dostupne arhive, deduplikuje po sekvenci i filtrira istom funkcijom dominacije. Nepotpun rezultat jasno je oznacen; nepoznat broj evaluacija neuspelog radnika ne predstavlja se kao poznata nula.
 
-## Provere i kampanja merenja
-
-```powershell
-py -B test_projekat.py
-py -B pokreni_merenja.py --semena 42 43 44 --niti 4 --e 1 --e-p6 2
-```
-
 Testovi koriste zamenski deterministicki evaluator. Obuhvataju osnovni algoritam, sve slojeve i mere, konkurentne rezervacije i brojenje, mali budzet, G, obe topologije, prihvatanje i poreklo kandidata, kontrolne poruke, zavrsenog primaoca, pad/timeout, globalno spajanje i poznate vrednosti hipervolumena. Izvoz se proverava i na kontrolisanom skupu od 18 rezultata.
 
 Kampanja koristi stvarni projektni evaluator. Parametre B, N, k, M, K i lambda granice uzima iz izabranog env fajla. Automatski postavlja:
