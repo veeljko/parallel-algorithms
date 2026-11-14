@@ -5,12 +5,12 @@ from math import isfinite
 from threading import Event, Lock
 
 from konfiguracija import ALFABET as alfabet, K, M, G, LAM
-from nasumicni_izbor import rng
-from oceni import oceni
+from nasumicni_izbor import uzmi_rng
 
 
 def _izvuci_mutacije(duzina: int, broj_promena: int) -> list[int]:
     """Izaberi broj_promena razlicitih indeksa bez vracanja."""
+    rng = uzmi_rng()
     return [
         int(i) for i in rng.choice(duzina, size=broj_promena, replace=False)
     ]
@@ -18,6 +18,7 @@ def _izvuci_mutacije(duzina: int, broj_promena: int) -> list[int]:
 
 def _primeni_mutacije(sekvenca: str, pozicije: list[int]) -> str:
     """Za svaku poziciju izaberi drugo slovo pozivom rng.choice(skup)."""
+    rng = uzmi_rng()
     mutant = list(sekvenca)
     for pozicija in pozicije:
         skup = [slovo for slovo in alfabet if slovo != mutant[pozicija]]
@@ -32,30 +33,36 @@ def mutiraj_sekvencu(sekvenca: str) -> str:
     if any(znak not in alfabet for znak in sekvenca):
         raise ValueError("Sekvenca sme da sadrzi samo znakove iz alfabeta.")
 
+    rng = uzmi_rng()
     broj_promena = int(rng.integers(1, K + 1))
     pozicije = _izvuci_mutacije(len(sekvenca), broj_promena)
     return _primeni_mutacije(sekvenca, pozicije)
 
 
-def mutiraj_poasonovo(sekvenca: str) -> str:
+def mutiraj_poasonovo(
+    sekvenca: str, stanje: "StanjeGenerisanja | None" = None
+) -> str:
     """Mutiraj s razlicitih pozicija, gde je s ~ Poisson(lam)."""
-    if not isfinite(LAM) or LAM < 0:
+    lam = LAM if stanje is None else stanje.lam
+    if not isfinite(lam) or lam < 0:
         raise ValueError("Parametar lam mora biti konacan i nenegativan.")
     if any(znak not in alfabet for znak in sekvenca):
         raise ValueError("Sekvenca sme da sadrzi samo znakove iz alfabeta.")
 
-    broj_promena = min(int(rng.poisson(LAM)), len(sekvenca))
+    rng = uzmi_rng()
+    broj_promena = min(int(rng.poisson(lam)), len(sekvenca))
     pozicije = _izvuci_mutacije(len(sekvenca), broj_promena)
     return _primeni_mutacije(sekvenca, pozicije)
 
 
 def _izvuci_slucajne_odluke(
-    broj_roditelja: int, duzina: int
+    broj_roditelja: int, duzina: int, lam: float
 ) -> tuple[int, int, int, list[int]]:
     """Izvuci roditelje, presek i pozicije mutacija iz zajednickog rng."""
+    rng = uzmi_rng()
     i, j = rng.choice(broj_roditelja, size=2, replace=False)
     presek = int(rng.integers(1, duzina))
-    broj_promena = min(int(rng.poisson(LAM)), duzina)
+    broj_promena = min(int(rng.poisson(lam)), duzina)
     pozicije = _izvuci_mutacije(duzina, broj_promena)
     return int(i), int(j), presek, pozicije
 
@@ -78,6 +85,7 @@ class StanjeGenerisanja:
     max_broj_evaluacija: int | None = None
     maks_pokusaja: int = G
     pokusaji_count: int = 0
+    lam: float = LAM
     mutex: Lock = field(default_factory=Lock, repr=False)
     zaustavi: Event = field(default_factory=Event, repr=False)
 
@@ -87,6 +95,8 @@ def _oceni_rezervisanog_kandidata(
 ) -> None:
     """Oceni vec rezervisanog kandidata bez drzanja mutexa tokom evaluacije."""
     try:
+        from oceni import oceni
+
         ocene = tuple(oceni(sekvenca))
         if len(ocene) != 3:
             raise ValueError("Funkcija oceni mora da vrati tacno tri ocene.")
@@ -159,7 +169,7 @@ def generisi_novog_kandidata(
     """
     if M < 1:
         raise ValueError("m mora biti pozitivan.")
-    if not isfinite(LAM) or LAM < 0:
+    if not isfinite(stanje.lam) or stanje.lam < 0:
         raise ValueError("Parametar lam mora biti konacan i nenegativan.")
     if stanje.maks_pokusaja < 1:
         raise ValueError("Broj pokusaja mora biti pozitivan.")
@@ -178,7 +188,7 @@ def generisi_novog_kandidata(
             if not _ima_mesta_za_kandidata(novi_kandidati, stanje):
                 return
 
-        odluke = _izvuci_slucajne_odluke(len(roditelji), duzina)
+        odluke = _izvuci_slucajne_odluke(len(roditelji), duzina, stanje.lam)
         kandidat = _sastavi_kandidata(roditelji, odluke)
         if _rezervisi_kandidata(kandidat, novi_kandidati, stanje):
             _oceni_rezervisanog_kandidata(kandidat, stanje)

@@ -53,28 +53,48 @@ def _ceo_broj(ime: str) -> int:
         raise ValueError(f"{ime} mora biti ceo broj.") from greska
 
 
+def _realan_broj(ime: str) -> float:
+    vrednost = _vrednost(ime)
+    try:
+        return float(vrednost)
+    except ValueError as greska:
+        raise ValueError(f"{ime} mora biti realan broj.") from greska
+
+
 N: int = _ceo_broj("N")
 K: int = _ceo_broj("K")
 M: int = _ceo_broj("M")
 BUDZET_EVALUACIJA: int = _ceo_broj("BUDZET_EVALUACIJA")
 G: int = _ceo_broj("G")
 BROJ_NITI: int = _ceo_broj("BROJ_NITI")
+BROJ_PROCESA: int = _ceo_broj("BROJ_PROCESA")
+SEME: int = _ceo_broj("SEME")
+TIMEOUT_PROCESA: int = _ceo_broj("TIMEOUT_PROCESA")
 ALFABET: str = _vrednost("ALFABET")
 
-_lam_vrednost = _vrednost("LAM")
-try:
-    LAM: float = float(_lam_vrednost)
-except ValueError as greska:
-    raise ValueError("LAM mora biti realan broj.") from greska
+LAM: float = _realan_broj("LAM")
+LAM_MIN: float = _realan_broj("LAM_MIN")
+LAM_MAX: float = _realan_broj("LAM_MAX")
+REZIM_LAMBDA: str = _vrednost("REZIM_LAMBDA").strip().lower()
 
 if N < 2:
     raise ValueError("N mora biti bar 2.")
-if any(vrednost < 1 for vrednost in (K, M, G, BROJ_NITI)):
-    raise ValueError("K, M, G i BROJ_NITI moraju biti pozitivni.")
-if BUDZET_EVALUACIJA < N:
-    raise ValueError("BUDZET_EVALUACIJA mora biti bar N.")
+if any(vrednost < 1 for vrednost in (K, M, G, BROJ_NITI, BROJ_PROCESA)):
+    raise ValueError("K, M, G, BROJ_NITI i BROJ_PROCESA moraju biti pozitivni.")
+if SEME < 0:
+    raise ValueError("SEME mora biti nenegativan ceo broj.")
+if TIMEOUT_PROCESA < 1:
+    raise ValueError("TIMEOUT_PROCESA mora biti pozitivan broj sekundi.")
+if BUDZET_EVALUACIJA < N * BROJ_PROCESA:
+    raise ValueError("Ukupan BUDZET_EVALUACIJA mora biti bar N * BROJ_PROCESA.")
 if not isfinite(LAM) or LAM < 0:
     raise ValueError("LAM mora biti konacan i nenegativan.")
+if not all(isfinite(v) and v >= 0 for v in (LAM_MIN, LAM_MAX)) or LAM_MIN > LAM_MAX:
+    raise ValueError("Mora vaziti 0 <= LAM_MIN <= LAM_MAX, uz konacne vrednosti.")
+if REZIM_LAMBDA not in {"iste", "razlicite", "poredjenje"}:
+    raise ValueError("REZIM_LAMBDA mora biti iste, razlicite ili poredjenje.")
+if BROJ_PROCESA > 1 and REZIM_LAMBDA != "iste" and LAM_MIN == LAM_MAX:
+    raise ValueError("Za razlicite lambda vrednosti mora vaziti LAM_MIN < LAM_MAX.")
 if (
     len(ALFABET) < 2
     or len(set(ALFABET)) != len(ALFABET)

@@ -1,8 +1,11 @@
 from concurrent.futures import ThreadPoolExecutor
 from math import comb, inf, isfinite
+from multiprocessing import freeze_support
 from threading import Lock
+from time import perf_counter
 
-from konfiguracija import N, K, M, BUDZET_EVALUACIJA, LAM, G, BROJ_NITI
+from konfiguracija import N, K, M, BUDZET_EVALUACIJA, LAM, G, BROJ_NITI, REZIM_LAMBDA
+from procesi import pokreni_procese
 from generisanje_kandidata import (
     StanjeGenerisanja,
     alfabet,
@@ -109,6 +112,7 @@ def rangiraj_sekvence(sekvence: list[str]) -> list[list[str]]:
             posao.result()
 
 
+    #Toplosko sortiranje
     slojevi: list[list[str]] = []
     trenutni = [s for s in kandidati if broj_dominatora[s] == 0]
     while trenutni:
@@ -191,16 +195,17 @@ def next_iteracija() -> list[str]:
         raise ValueError("g mora biti pozitivan.")
     if BROJ_NITI < 1:
         raise ValueError("Broj niti mora biti pozitivan.")
-    if not isfinite(LAM) or LAM < 0:
+    if not isfinite(stanje.lam) or stanje.lam < 0:
         raise ValueError("Parametar lam mora biti konacan i nenegativan.")
-    if BUDZET_EVALUACIJA < 0:
+    if stanje.max_broj_evaluacija is None:
+        stanje.max_broj_evaluacija = BUDZET_EVALUACIJA
+    if stanje.max_broj_evaluacija < 0:
         raise ValueError("Budzet evaluacija mora biti nenegativan.")
     if not populacija:
         raise ValueError("Najpre inicijalizuj populaciju.")
 
-    with stanje.mutex:
-        stanje.max_broj_evaluacija = BUDZET_EVALUACIJA
-        stanje.maks_pokusaja = G
+
+    stanje.maks_pokusaja = G
 
     novi_kandidati: list[str] = []
     with ThreadPoolExecutor(max_workers=BROJ_NITI) as executor:
@@ -221,8 +226,8 @@ def next_iteracija() -> list[str]:
 def optimizuj() -> dict[str, tuple[float, float, float]]:
     """Pokreni novu optimizaciju i vrati Pareto arhivu sa njenim ocenama.
 
-    Budzet obuhvata sve pozive oceni, ukljucujuci n pocetnih kandidata,
-    pa mora biti bar n. Duplikati se ne ocenjuju i ne trose budzet.
+    Lokalni budzet iz stanja obuhvata i n pocetnih kandidata, pa mora
+    biti bar n. Duplikati se ne ocenjuju i ne trose budzet.
     Pretraga se zavrsava kada se potrosi budzet ili g uzastopnih pokusaja
     generisanja daje samo poznate sekvence. Novi kandidat resetuje taj niz.
 
@@ -238,16 +243,19 @@ def optimizuj() -> dict[str, tuple[float, float, float]]:
         raise ValueError("g mora biti pozitivan.")
     if BROJ_NITI < 1:
         raise ValueError("Broj niti mora biti pozitivan.")
-    if not isfinite(LAM) or LAM < 0:
+    if not isfinite(stanje.lam) or stanje.lam < 0:
         raise ValueError("Parametar lam mora biti konacan i nenegativan.")
-    if BUDZET_EVALUACIJA < N:
+    lokalni_budzet = stanje.max_broj_evaluacija
+    if lokalni_budzet is None:
+        lokalni_budzet = BUDZET_EVALUACIJA
+    if lokalni_budzet < N:
         raise ValueError("Budzet mora pokriti svih n kandidata pocetne populacije.")
 
     pocetna_populacija = generisi_populaciju()
     evidencija.clear()
     pareto_arhiva.clear()
     stanje.broj_evaluacija = 0
-    stanje.max_broj_evaluacija = BUDZET_EVALUACIJA
+    stanje.max_broj_evaluacija = lokalni_budzet
     stanje.maks_pokusaja = G
     stanje.pokusaji_count = 0
     stanje.zaustavi.clear()
@@ -269,19 +277,114 @@ def optimizuj() -> dict[str, tuple[float, float, float]]:
     return rezultat
 
 
-def main() -> dict[str, tuple[float, float, float]]:
-    """Pokreni optimizaciju, ispisi rezultate i vrati ocenjena Pareto resenja."""
-    rezultat = optimizuj()
+def pretraga_procesa(lokalni_budzet: int, lokalna_lam: float) -> dict:
+    """Izvrsi lokalne iteracije i vrati snimak rezultata samo ovog procesa."""
+    if lokalni_budzet < N:
+        raise ValueError("Lokalni budzet mora pokriti pocetnu populaciju.")
+    if not isfinite(lokalna_lam) or lokalna_lam < 0:
+        raise ValueError("Lokalna lambda mora biti konacna i nenegativna.")
+    stanje.max_broj_evaluacija = lokalni_budzet
+    stanje.lam = lokalna_lam
+    arhiva = optimizuj()
+    razlog = (
+        "budzet_evaluacija"
+        if stanje.broj_evaluacija >= lokalni_budzet
+        else "nema_novih_kandidata"
+    )
+    return {
+        "arhiva": arhiva,
+        "broj_evaluacija": stanje.broj_evaluacija,
+        "budzet_evaluacija": lokalni_budzet,
+        "lambda": stanje.lam,
+        "velicina_populacije": len(populacija),
+        "velicina_evidencije": len(evidencija),
+        "neuspesni_pokusaji": stanje.pokusaji_count,
+        "razlog_zavrsetka": razlog,
+    }
 
-    print(f"Broj evaluacija: {stanje.broj_evaluacija}")
-    print(f"Velicina populacije: {len(populacija)}")
-    print(f"Broj resenja u Pareto arhivi: {len(rezultat)}")
-    for sekvenca, ocene in rezultat.items():
-        print(f"{sekvenca}: {ocene}")
 
-    return rezultat
+def _ispisi_rezultate(rezultati: list[dict]) -> None:
+    for rezultat in rezultati:
+        print(f"\nProces {rezultat['proces_id']} (PID {rezultat['pid']})")
+        print(f"Broj evaluacija: {rezultat['broj_evaluacija']}")
+        print(f"Lokalni budzet evaluacija: {rezultat['budzet_evaluacija']}")
+        print(f"Lambda mutacije: {rezultat['lambda']:.6g}")
+        print(f"Velicina populacije: {rezultat['velicina_populacije']}")
+        print(f"Razlog zavrsetka: {rezultat['razlog_zavrsetka']}")
+        print(f"Broj resenja u Pareto arhivi: {len(rezultat['arhiva'])}")
+        for sekvenca, ocene in rezultat["arhiva"].items():
+            print(f"{sekvenca}: {ocene}")
+    print(f"\nUkupan broj evaluacija: {sum(r['broj_evaluacija'] for r in rezultati)} / {BUDZET_EVALUACIJA}")
+
+
+def _arhiva_eksperimenta(rezultati: list[dict]) -> dict:
+    """Objedini rezultate samo za izvestaj; ne menjaj lokalne arhive procesa."""
+    objedinjena = {}
+    for rezultat in rezultati:
+        objedinjena.update(rezultat["arhiva"])
+    return {
+        sekvenca: ocene
+        for sekvenca, ocene in objedinjena.items()
+        if not any(dominira(druge, ocene) for druge in objedinjena.values())
+    }
+
+
+def _strogo_pokrice(prva: dict, druga: dict) -> float:
+    """Udeo resenja druge arhive kojima neko resenje prve strogo dominira."""
+    if not druga:
+        return 0.0
+    return sum(
+        any(dominira(ocene_a, ocene_b) for ocene_a in prva.values())
+        for ocene_b in druga.values()
+    ) / len(druga)
+
+
+def uporedi_rezime() -> dict:
+    """Referentni i razliciti rezim dobijaju isti B i iste pocetne tokove.
+
+    Ovo su dva zasebna eksperimenta: ukupno najvise 2 * B evaluacija.
+    Broj resenja sam po sebi ne odredjuje kvalitet; prikazi i strogo pokrice.
+    """
+    eksperimenti = {}
+    for rezim in ("iste", "razlicite"):
+        pocetak = perf_counter()
+        rezultati = pokreni_procese(pretraga_procesa, rezim)
+        trajanje = perf_counter() - pocetak
+        arhiva = _arhiva_eksperimenta(rezultati)
+        eksperimenti[rezim] = {
+            "rezultati": rezultati,
+            "trajanje_sekundi": trajanje,
+            "broj_evaluacija": sum(r["broj_evaluacija"] for r in rezultati),
+            "arhiva": arhiva,
+        }
+        print(f"\n=== Rezim lambda: {rezim} ===")
+        _ispisi_rezultate(rezultati)
+        print(f"Trajanje eksperimenta: {trajanje:.3f} s")
+        print(f"Nedominiranih resenja u objedinjenoj arhivi: {len(arhiva)}")
+
+    razlicite = eksperimenti["razlicite"]["arhiva"]
+    iste = eksperimenti["iste"]["arhiva"]
+    eksperimenti["strogo_pokrice"] = {
+        "razlicite_nad_iste": _strogo_pokrice(razlicite, iste),
+        "iste_nad_razlicite": _strogo_pokrice(iste, razlicite),
+    }
+    print("\n=== Poredjenje arhiva ===")
+    pokrice = eksperimenti["strogo_pokrice"]
+    print(f"Udeo referentnih resenja kojima razlicite lambde dominiraju: {pokrice['razlicite_nad_iste']:.2%}")
+    print(f"Udeo razlicitih resenja kojima ista lambda dominira: {pokrice['iste_nad_razlicite']:.2%}")
+    return eksperimenti
+
+
+def main() -> list[dict] | dict:
+    """Pokreni izabrani rezim ili poredjenje dva zasebna eksperimenta."""
+    if REZIM_LAMBDA == "poredjenje":
+        return uporedi_rezime()
+    rezultati = pokreni_procese(pretraga_procesa, REZIM_LAMBDA)
+    _ispisi_rezultate(rezultati)
+    return rezultati
 
 
 if __name__ == "__main__":
+    freeze_support()
     main()
 
