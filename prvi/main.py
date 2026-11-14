@@ -20,6 +20,9 @@ from generisanje_kandidata import (
 
 populacija: list[str] = []
 pareto_arhiva: list[str] = []
+# Rangovi i mere svih kandidata iz poslednjeg rangiranja, po sekvenci.
+rangovi: dict[str, int] = {}
+razudjenosti: dict[str, float] = {}
 stanje = StanjeGenerisanja()
 evidencija = stanje.evidencija
 razmena: RazmenaKandidata | None = None
@@ -125,12 +128,13 @@ def rangiraj_sekvence(sekvence: list[str]) -> list[list[str]]:
 
 
 def mera_razudjenosti(sekvence: list[str]) -> list[str]:
-    """Sortiraj sloj po razudjenosti, preskacuci sekvence jos u obradi."""
+    """Sacuvaj mere sloja i vrati ga sortiranog po opadajucoj razudjenosti."""
     kandidati = list(dict.fromkeys(sekvence))
     oceni_sekvence(kandidati, stanje)
     kandidati = [s for s in kandidati if evidencija[s] is not None]
     if len(kandidati) <= 2:
         # Svi kandidati su krajnji i imaju beskonacnu meru.
+        razudjenosti.update({s: inf for s in kandidati})
         return kandidati
 
     razudjenost = {s: 0.0 for s in kandidati}
@@ -149,7 +153,24 @@ def mera_razudjenosti(sekvence: list[str]) -> list[str]:
             sledeca = evidencija[sortirani[i + 1]][kriterijum]
             razudjenost[sortirani[i]] += (sledeca - prethodna) / raspon
 
+    razudjenosti.update(razudjenost)
     return sorted(kandidati, key=lambda s: razudjenost[s], reverse=True)
+
+
+def izracunaj_rangove_i_razudjenost(sekvence: list[str]) -> list[list[str]]:
+    """Rangiraj skup i izracunaj razudjenost svakog sloja, nezavisno od izbora.
+
+    Recnici pripadaju lokalnom procesu. Vrednosti se odnose na ceo skup ovog
+    rangiranja, pa obuhvataju i kandidate koji nece stati u novu populaciju.
+    Redosled kandidata unutar slojeva ostaje isti.
+    """
+    slojevi = rangiraj_sekvence(sekvence)
+    rangovi.clear()
+    razudjenosti.clear()
+    for rang, sloj in enumerate(slojevi, start=1):
+        rangovi.update({s: rang for s in sloj})
+        mera_razudjenosti(sloj)
+    return slojevi
 
 
 def azuriraj(novi_kandidati: list[str]) -> None:
@@ -161,14 +182,15 @@ def azuriraj(novi_kandidati: list[str]) -> None:
     kandidati = list(dict.fromkeys(populacija + pareto_arhiva + novi_kandidati))
     if any(evidencija.get(s) is None for s in kandidati):
         raise ValueError("Svi kandidati za azuriranje moraju biti ocenjeni.")
-    slojevi = rangiraj_sekvence(kandidati)
+    slojevi = izracunaj_rangove_i_razudjenost(kandidati)
     nova_populacija: list[str] = []
     for sloj in slojevi:
         preostalo = n - len(nova_populacija)
         if len(sloj) <= preostalo:
             nova_populacija.extend(sloj)
         else:
-            nova_populacija.extend(mera_razudjenosti(sloj)[:preostalo])
+            sortirani = sorted(sloj, key=lambda s: razudjenosti[s], reverse=True)
+            nova_populacija.extend(sortirani[:preostalo])
         if len(nova_populacija) == n:
             break
 
@@ -257,6 +279,8 @@ def optimizuj() -> dict[str, tuple[float, float, float]]:
     pocetna_populacija = generisi_populaciju()
     evidencija.clear()
     pareto_arhiva.clear()
+    rangovi.clear()
+    razudjenosti.clear()
     stanje.broj_evaluacija = 0
     stanje.max_broj_evaluacija = lokalni_budzet
     stanje.maks_pokusaja = G
@@ -264,7 +288,8 @@ def optimizuj() -> dict[str, tuple[float, float, float]]:
     stanje.zaustavi.clear()
     populacija[:] = pocetna_populacija
     oceni_sekvence(populacija, stanje)
-    pareto_arhiva[:] = rangiraj_sekvence(populacija)[0]
+    slojevi = izracunaj_rangove_i_razudjenost(populacija)
+    pareto_arhiva[:] = slojevi[0]
 
     while stanje.broj_evaluacija < stanje.max_broj_evaluacija and not stanje.zaustavi.is_set():
         novi_kandidati = next_iteracija()

@@ -1,10 +1,19 @@
-"""Parametri iz .env pored ovog modula; sistemske promenljive imaju prednost."""
+"""Parametri iz ENV_FAJL (podrazumevano .env); sistemske vrednosti imaju prednost.
+
+Relativna putanja ENV_FAJL racuna se od direktorijuma ovog modula.
+"""
 
 import os
 from math import isfinite
 from pathlib import Path
 
-ENV_PUTANJA = Path(__file__).resolve().with_name(".env")
+_env_fajl = os.environ.get("ENV_FAJL", ".env")
+ENV_PUTANJA = Path(_env_fajl)
+if not ENV_PUTANJA.is_absolute():
+    ENV_PUTANJA = Path(__file__).resolve().parent / ENV_PUTANJA
+ENV_PUTANJA = ENV_PUTANJA.resolve()
+if "ENV_FAJL" in os.environ and not ENV_PUTANJA.is_file():
+    raise ValueError(f"Konfiguracioni fajl ne postoji: {ENV_PUTANJA}")
 
 
 def _ucitaj_env(putanja: Path) -> dict[str, str]:
@@ -35,8 +44,8 @@ def _ucitaj_env(putanja: Path) -> dict[str, str]:
 _vrednosti_iz_fajla = _ucitaj_env(ENV_PUTANJA)
 
 
-def _vrednost(ime: str) -> str:
-    vrednost = os.environ.get(ime, _vrednosti_iz_fajla.get(ime))
+def _vrednost(ime: str, podrazumevano: str | None = None) -> str:
+    vrednost = os.environ.get(ime, _vrednosti_iz_fajla.get(ime, podrazumevano))
     if vrednost is None:
         raise ValueError(
             f"Nedostaje {ime}. Podesi ga u {ENV_PUTANJA} ili u okruzenju. "
@@ -45,8 +54,8 @@ def _vrednost(ime: str) -> str:
     return vrednost
 
 
-def _ceo_broj(ime: str) -> int:
-    vrednost = _vrednost(ime)
+def _ceo_broj(ime: str, podrazumevano: int | None = None) -> int:
+    vrednost = _vrednost(ime, None if podrazumevano is None else str(podrazumevano))
     try:
         return int(vrednost)
     except ValueError as greska:
@@ -64,12 +73,12 @@ def _realan_broj(ime: str) -> float:
 N: int = _ceo_broj("N")
 K: int = _ceo_broj("K")
 M: int = _ceo_broj("M")
-BUDZET_EVALUACIJA: int = _ceo_broj("BUDZET_EVALUACIJA")
-G: int = _ceo_broj("G")
-BROJ_NITI: int = _ceo_broj("BROJ_NITI")
-BROJ_PROCESA: int = _ceo_broj("BROJ_PROCESA")
+B: int = _ceo_broj("B")
+G: int = _ceo_broj("G", podrazumevano=100)
+T: int = _ceo_broj("T")
+P: int = _ceo_broj("P")
 K_RAZMENA: int = _ceo_broj("K_RAZMENA")
-E_RAZMENA: int = _ceo_broj("E_RAZMENA")
+E: int = _ceo_broj("E")
 TOPOLOGIJA: str = _vrednost("TOPOLOGIJA").strip().lower()
 SEME: int = _ceo_broj("SEME")
 TIMEOUT_PROCESA: int = _ceo_broj("TIMEOUT_PROCESA")
@@ -80,12 +89,18 @@ LAM_MIN: float = _realan_broj("LAM_MIN")
 LAM_MAX: float = _realan_broj("LAM_MAX")
 REZIM_LAMBDA: str = _vrednost("REZIM_LAMBDA").strip().lower()
 
+# Opisni nazivi koje vec koriste moduli algoritma.
+BUDZET_EVALUACIJA = B
+BROJ_NITI = T
+BROJ_PROCESA = P
+E_RAZMENA = E
+
 if N < 2:
     raise ValueError("N mora biti bar 2.")
 if any(vrednost < 1 for vrednost in (K, M, G, BROJ_NITI, BROJ_PROCESA)):
-    raise ValueError("K, M, G, BROJ_NITI i BROJ_PROCESA moraju biti pozitivni.")
+    raise ValueError("K, M, G, T i P moraju biti pozitivni.")
 if K_RAZMENA < 0 or E_RAZMENA < 1:
-    raise ValueError("K_RAZMENA mora biti nenegativan, a E_RAZMENA pozitivan.")
+    raise ValueError("K_RAZMENA mora biti nenegativan, a E pozitivan.")
 if TOPOLOGIJA not in {"prsten", "svi_svima"}:
     raise ValueError("TOPOLOGIJA mora biti prsten ili svi_svima.")
 if SEME < 0:
@@ -93,7 +108,7 @@ if SEME < 0:
 if TIMEOUT_PROCESA < 1:
     raise ValueError("TIMEOUT_PROCESA mora biti pozitivan broj sekundi.")
 if BUDZET_EVALUACIJA < N * BROJ_PROCESA:
-    raise ValueError("Ukupan BUDZET_EVALUACIJA mora biti bar N * BROJ_PROCESA.")
+    raise ValueError("Ukupan B mora biti bar N * P.")
 if not isfinite(LAM) or LAM < 0:
     raise ValueError("LAM mora biti konacan i nenegativan.")
 if not all(isfinite(v) and v >= 0 for v in (LAM_MIN, LAM_MAX)) or LAM_MIN > LAM_MAX:

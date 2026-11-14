@@ -24,6 +24,9 @@ dist/
 .env
 .env.*
 !.env.example
+!prvi/.env.jedna_nit
+!prvi/.env.vise_niti
+!prvi/.env.vise_procesa
 
 # Local editor settings
 .idea/
