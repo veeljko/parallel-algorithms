@@ -133,12 +133,6 @@ Kampanja koristi stvarni projektni evaluator. Parametre B, N, k, M, K i lambda g
 
 Vrednosti za P2 i E mogu se promeniti navedenim argumentima. Runner prvo ponavlja testove, zatim pokrece 18 zasebnih interpretera i cuva rezultate posle svakog pokretanja. Postojeci rezultati istog imena se prepisuju. Poredenja se racunaju po istom semenu, zatim se prikazuju sredina i uzoracka standardna devijacija.
 
-Za ponovno generisanje izvestaja bez novih evaluacija:
-
-```powershell
-py -B pokreni_merenja.py --samo-izvestaj
-```
-
 ## Sta je sacuvano
 
 - [IZVESTAJ.md](IZVESTAJ.md): metod, okruzenje, svih 18 pokretanja, agregati i poredjenja P2/P1, P3/P2, P4/P3, P5/P4 i P6/P4.
