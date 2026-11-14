@@ -15,5 +15,5 @@ $env:ENV_FAJL = ".env.jedna_nit"
 py -B main.py
 ```
 
-za vise niti koristimo ".env.jedna_nit", a za vise procesa "".env.vise_procesa""
+za vise niti koristimo ".env.jedna_nit", a za vise procesa ".env.vise_procesa"
 
