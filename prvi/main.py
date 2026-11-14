@@ -323,30 +323,77 @@ def pretraga_procesa(
 def _ispisi_rezultate(rezultati: list[dict]) -> None:
     for rezultat in rezultati:
         print(f"\nProces {rezultat['proces_id']} (PID {rezultat['pid']})")
-        print(f"Broj evaluacija: {rezultat['broj_evaluacija']}")
+        if "greska" in rezultat:
+            print(f"Greska: {rezultat['greska']}")
+            if "arhiva" not in rezultat:
+                print("Lokalna arhiva nije dostupna.")
+                print(f"Broj evaluacija: {rezultat.get('broj_evaluacija', 'nepoznat')}")
+                continue
+        print(f"Broj evaluacija: {rezultat.get('broj_evaluacija', 'nepoznat')}")
         print(f"Lokalni budzet evaluacija: {rezultat['budzet_evaluacija']}")
         print(f"Lambda mutacije: {rezultat['lambda']:.6g}")
-        print(f"Zavrsenih lokalnih iteracija: {rezultat['broj_iteracija']}")
-        print(f"Primljenih novih kandidata: {rezultat['primljeni_kandidati']}")
-        print(f"Kopija kandidata poslatih susedima: {rezultat['poslati_kandidati']}")
-        print(f"Velicina populacije: {rezultat['velicina_populacije']}")
-        print(f"Razlog zavrsetka: {rezultat['razlog_zavrsetka']}")
+        print(f"Zavrsenih lokalnih iteracija: {rezultat.get('broj_iteracija', 'nepoznato')}")
+        print(f"Primljenih novih kandidata: {rezultat.get('primljeni_kandidati', 'nepoznato')}")
+        print(f"Kopija kandidata poslatih susedima: {rezultat.get('poslati_kandidati', 'nepoznato')}")
+        print(f"Velicina populacije: {rezultat.get('velicina_populacije', 'nepoznato')}")
+        print(f"Razlog zavrsetka: {rezultat.get('razlog_zavrsetka', 'nepoznat')}")
         print(f"Broj resenja u Pareto arhivi: {len(rezultat['arhiva'])}")
         for sekvenca, ocene in rezultat["arhiva"].items():
             print(f"{sekvenca}: {ocene}")
-    print(f"\nUkupan broj evaluacija: {sum(r['broj_evaluacija'] for r in rezultati)} / {BUDZET_EVALUACIJA}")
 
 
 def _arhiva_eksperimenta(rezultati: list[dict]) -> dict:
-    """Objedini rezultate samo za izvestaj; ne menjaj lokalne arhive procesa."""
+    """Spoji dostupne arhive, ukloni duplikate sekvenci i dominirane kandidate."""
     objedinjena = {}
     for rezultat in rezultati:
-        objedinjena.update(rezultat["arhiva"])
+        objedinjena.update(rezultat.get("arhiva", {}))
     return {
         sekvenca: ocene
         for sekvenca, ocene in objedinjena.items()
         if not any(dominira(druge, ocene) for druge in objedinjena.values())
     }
+
+
+def spoji_rezultate(rezultati: list[dict]) -> dict:
+    """Zavrsno spajanje u glavnom procesu, istom dominacijom kao u pretrazi.
+
+    Metapodaci svakog radnika i greske ostaju dostupni. Broj evaluacija je
+    zbir poznatih brojaca; dodatna oznaka govori da li je taj zbir potpun.
+    Arhiva primljena pre problema pri gasenju radnika takodje se zadrzava.
+    """
+    greske = [r for r in rezultati if "greska" in r]
+    bez_brojaca = [r["proces_id"] for r in rezultati if "broj_evaluacija" not in r]
+    return {
+        "arhiva": _arhiva_eksperimenta(rezultati),
+        "rezultati": rezultati,
+        "greske": greske,
+        "potpun": not greske,
+        "broj_evaluacija": sum(r.get("broj_evaluacija", 0) for r in rezultati),
+        "broj_evaluacija_poznat": not bez_brojaca,
+        "procesi_bez_broja_evaluacija": bez_brojaca,
+        "budzet_evaluacija": BUDZET_EVALUACIJA,
+    }
+
+
+def _izvrsi_eksperiment(rezim: str) -> dict:
+    pocetak = perf_counter()
+    rezultat = spoji_rezultate(pokreni_procese(pretraga_procesa, rezim))
+    rezultat["trajanje_sekundi"] = perf_counter() - pocetak
+    return rezultat
+
+
+def _ispisi_konacni_rezultat(rezultat: dict) -> None:
+    print("\n=== Konacna objedinjena Pareto arhiva ===")
+    if not rezultat["potpun"]:
+        print("Nepotpun rezultat: spajaju se samo dostupne lokalne arhive.")
+    print(f"Broj resenja: {len(rezultat['arhiva'])}")
+    for sekvenca, ocene in rezultat["arhiva"].items():
+        print(f"{sekvenca}: {ocene}")
+    naziv = "Ukupan broj evaluacija" if rezultat["broj_evaluacija_poznat"] else "Poznat broj evaluacija"
+    print(f"{naziv}: {rezultat['broj_evaluacija']} / {rezultat['budzet_evaluacija']}")
+    if not rezultat["broj_evaluacija_poznat"]:
+        print(f"Nedostaju brojaci evaluacija procesa: {rezultat['procesi_bez_broja_evaluacija']}")
+    print(f"Trajanje eksperimenta: {rezultat['trajanje_sekundi']:.3f} s")
 
 
 def _strogo_pokrice(prva: dict, druga: dict) -> float:
@@ -367,42 +414,43 @@ def uporedi_rezime() -> dict:
     """
     eksperimenti = {}
     for rezim in ("iste", "razlicite"):
-        pocetak = perf_counter()
-        rezultati = pokreni_procese(pretraga_procesa, rezim)
-        trajanje = perf_counter() - pocetak
-        arhiva = _arhiva_eksperimenta(rezultati)
-        eksperimenti[rezim] = {
-            "rezultati": rezultati,
-            "trajanje_sekundi": trajanje,
-            "broj_evaluacija": sum(r["broj_evaluacija"] for r in rezultati),
-            "arhiva": arhiva,
-        }
+        rezultat = _izvrsi_eksperiment(rezim)
+        eksperimenti[rezim] = rezultat
         print(f"\n=== Rezim lambda: {rezim} ===")
-        _ispisi_rezultate(rezultati)
-        print(f"Trajanje eksperimenta: {trajanje:.3f} s")
-        print(f"Nedominiranih resenja u objedinjenoj arhivi: {len(arhiva)}")
+        _ispisi_rezultate(rezultat["rezultati"])
+        _ispisi_konacni_rezultat(rezultat)
 
     razlicite = eksperimenti["razlicite"]["arhiva"]
     iste = eksperimenti["iste"]["arhiva"]
+    print("\n=== Poredjenje arhiva ===")
+    if not all(eksperimenti[rezim]["potpun"] for rezim in ("iste", "razlicite")):
+        print("Poredjenje koristi nepotpune rezultate: neki procesi su prijavili gresku.")
+    if not razlicite or not iste:
+        eksperimenti["strogo_pokrice"] = {
+            "razlicite_nad_iste": None,
+            "iste_nad_razlicite": None,
+        }
+        print("Poredjenje pokrica nije moguce: najmanje jedna arhiva je prazna.")
+        return eksperimenti
     eksperimenti["strogo_pokrice"] = {
         "razlicite_nad_iste": _strogo_pokrice(razlicite, iste),
         "iste_nad_razlicite": _strogo_pokrice(iste, razlicite),
     }
-    print("\n=== Poredjenje arhiva ===")
     pokrice = eksperimenti["strogo_pokrice"]
     print(f"Udeo referentnih resenja kojima razlicite lambde dominiraju: {pokrice['razlicite_nad_iste']:.2%}")
     print(f"Udeo razlicitih resenja kojima ista lambda dominira: {pokrice['iste_nad_razlicite']:.2%}")
     return eksperimenti
 
 
-def main() -> list[dict] | dict:
+def main() -> dict:
     """Pokreni izabrani rezim ili poredjenje dva zasebna eksperimenta."""
     print(f"Topologija razmene: {TOPOLOGIJA}")
     if REZIM_LAMBDA == "poredjenje":
         return uporedi_rezime()
-    rezultati = pokreni_procese(pretraga_procesa, REZIM_LAMBDA)
-    _ispisi_rezultate(rezultati)
-    return rezultati
+    rezultat = _izvrsi_eksperiment(REZIM_LAMBDA)
+    _ispisi_rezultate(rezultat["rezultati"])
+    _ispisi_konacni_rezultat(rezultat)
+    return rezultat
 
 
 if __name__ == "__main__":

@@ -1,4 +1,11 @@
-"""Procesne pretrage sa razmenom kandidata, lokalnim budzetima i rokovima."""
+"""Procesne pretrage sa razmenom kandidata, lokalnim budzetima i rokovima.
+
+Zavrsne rezultate prikupljamo porukama preko zasebnog Pipe-a po radniku.
+Svaki radnik salje jedan snimak arhive sa metapodacima: arhive su promenljive
+velicine, pa poruke ne zahtevaju rezervisanje ni zakljucavanje zajednicke
+memorije. Citacke niti i rokovi sprecavaju da recv zaglavljenog radnika
+blokira prikupljanje ostalih rezultata. Queue ostaje samo za migraciju.
+"""
 
 from collections.abc import Callable
 from multiprocessing import get_context
@@ -122,6 +129,7 @@ def pokreni_procese(
     TIMEOUT_PROCESA je maksimalno trajanje od pokretanja procesa do prijema
     cele zavrsne poruke. G zaustavlja samo lokalnu pretragu. Pad ili timeout
     takodje ne prekidaju ostale procese; njihove rezultate prvo prikupimo.
+    Vrati i zapise o greskama kako bi glavni proces sacuvao dostupne arhive.
     """
     if rezim is None:
         rezim = REZIM_LAMBDA
@@ -203,6 +211,9 @@ def pokreni_procese(
             else:
                 if not isinstance(poruka, dict):
                     poruka = {"greska": "Proces nije poslao recnik sa rezultatom."}
+                elif not isinstance(poruka.get("arhiva"), dict):
+                    poruka.setdefault("greska", "Zavrsna poruka ne sadrzi recnik arhiva.")
+                    poruka.pop("arhiva", None)
             # Pretraga je gotova. Ne cekaj sada njegov feeder: primaoci jos mogu
             # racunati. Prazni samo njegovo sanduce i nastavi prikupljanje.
             zatvori_sanduce(proces_id)
@@ -246,10 +257,6 @@ def pokreni_procese(
             if not uredno and "greska" not in rezultat:
                 rezultat["greska"] = "Proces nije uredno zavrsen nakon slanja rezultata."
 
-        greske = [r for r in rezultati if "greska" in r]
-        if greske:
-            opis = "\n".join(f"Proces {r['proces_id']}: {r['greska']}" for r in greske)
-            raise RuntimeError(opis)
         return sorted(rezultati, key=lambda r: r["proces_id"])
     finally:
         for proces_id in range(BROJ_PROCESA):
