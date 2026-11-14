@@ -68,6 +68,9 @@ BUDZET_EVALUACIJA: int = _ceo_broj("BUDZET_EVALUACIJA")
 G: int = _ceo_broj("G")
 BROJ_NITI: int = _ceo_broj("BROJ_NITI")
 BROJ_PROCESA: int = _ceo_broj("BROJ_PROCESA")
+K_RAZMENA: int = _ceo_broj("K_RAZMENA")
+E_RAZMENA: int = _ceo_broj("E_RAZMENA")
+TOPOLOGIJA: str = _vrednost("TOPOLOGIJA").strip().lower()
 SEME: int = _ceo_broj("SEME")
 TIMEOUT_PROCESA: int = _ceo_broj("TIMEOUT_PROCESA")
 ALFABET: str = _vrednost("ALFABET")
@@ -81,6 +84,10 @@ if N < 2:
     raise ValueError("N mora biti bar 2.")
 if any(vrednost < 1 for vrednost in (K, M, G, BROJ_NITI, BROJ_PROCESA)):
     raise ValueError("K, M, G, BROJ_NITI i BROJ_PROCESA moraju biti pozitivni.")
+if K_RAZMENA < 0 or E_RAZMENA < 1:
+    raise ValueError("K_RAZMENA mora biti nenegativan, a E_RAZMENA pozitivan.")
+if TOPOLOGIJA not in {"prsten", "svi_svima"}:
+    raise ValueError("TOPOLOGIJA mora biti prsten ili svi_svima.")
 if SEME < 0:
     raise ValueError("SEME mora biti nenegativan ceo broj.")
 if TIMEOUT_PROCESA < 1:

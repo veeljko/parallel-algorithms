@@ -4,8 +4,11 @@ from multiprocessing import freeze_support
 from threading import Lock
 from time import perf_counter
 
-from konfiguracija import N, K, M, BUDZET_EVALUACIJA, LAM, G, BROJ_NITI, REZIM_LAMBDA
+from konfiguracija import (
+    N, K, M, BUDZET_EVALUACIJA, LAM, G, BROJ_NITI, REZIM_LAMBDA, TOPOLOGIJA,
+)
 from procesi import pokreni_procese
+from razmena_kandidata import RazmenaKandidata
 from generisanje_kandidata import (
     StanjeGenerisanja,
     alfabet,
@@ -19,6 +22,7 @@ populacija: list[str] = []
 pareto_arhiva: list[str] = []
 stanje = StanjeGenerisanja()
 evidencija = stanje.evidencija
+razmena: RazmenaKandidata | None = None
 
 pocetna_sekvenca: str = "TEIYQAGSTPCNGVEGFNCYFPLQSYGFQPTN"
 
@@ -181,13 +185,14 @@ def azuriraj(novi_kandidati: list[str]) -> None:
     populacija[:] = nova_populacija
 
 def next_iteracija() -> list[str]:
-    """Prikupi m novih ocenjenih kandidata, pa azuriraj populaciju i arhivu.
+    """Primi migrante, prikupi m lokalnih kandidata i azuriraj populaciju/arhivu.
 
     Tokom generisanja koristi se nepromenjena trenutna populacija.
     Budzet je ukupan broj poziva ocenjivaca, ukljucujuci pocetnu populaciju.
     Posle g uzastopnih duplikata ili trosenja budzeta zavrsava se ranije.
-    Vracena lista sadrzi nove kandidate; duzina manja od m oznacava da je
-    dostignut neki od uslova zaustavljanja.
+    Vracena lista sadrzi samo lokalno ocenjene kandidate; duzina manja od m
+    oznacava da je dostignut neki od uslova zaustavljanja. Primljeni kandidati
+    ucestvuju u azuriranju, a slanje sledi posle svake E-te zavrsene iteracije.
     """
     if M < 1:
         raise ValueError("m mora biti pozitivan.")
@@ -206,6 +211,8 @@ def next_iteracija() -> list[str]:
 
 
     stanje.maks_pokusaja = G
+    # Prijem je u glavnoj niti procesa, pre pokretanja radnih niti.
+    primljeni_kandidati = razmena.primi(evidencija) if razmena is not None else []
 
     novi_kandidati: list[str] = []
     with ThreadPoolExecutor(max_workers=BROJ_NITI) as executor:
@@ -219,7 +226,10 @@ def next_iteracija() -> list[str]:
             posao.result()
 
     # Sve zapocete evaluacije su zavrsene, pa nema None ocena u ovom skupu.
-    azuriraj(novi_kandidati)
+    azuriraj(novi_kandidati + primljeni_kandidati)
+    if razmena is not None:
+        razmena.zavrsi_iteraciju(pareto_arhiva, evidencija, mera_razudjenosti)
+    # Primljene sekvence ne ulaze u M niti uticu na uslov prekida u optimizuj.
     return novi_kandidati
 
 
@@ -277,12 +287,16 @@ def optimizuj() -> dict[str, tuple[float, float, float]]:
     return rezultat
 
 
-def pretraga_procesa(lokalni_budzet: int, lokalna_lam: float) -> dict:
+def pretraga_procesa(
+    lokalni_budzet: int, lokalna_lam: float, razmena_procesa: RazmenaKandidata
+) -> dict:
     """Izvrsi lokalne iteracije i vrati snimak rezultata samo ovog procesa."""
     if lokalni_budzet < N:
         raise ValueError("Lokalni budzet mora pokriti pocetnu populaciju.")
     if not isfinite(lokalna_lam) or lokalna_lam < 0:
         raise ValueError("Lokalna lambda mora biti konacna i nenegativna.")
+    global razmena
+    razmena = razmena_procesa
     stanje.max_broj_evaluacija = lokalni_budzet
     stanje.lam = lokalna_lam
     arhiva = optimizuj()
@@ -299,6 +313,9 @@ def pretraga_procesa(lokalni_budzet: int, lokalna_lam: float) -> dict:
         "velicina_populacije": len(populacija),
         "velicina_evidencije": len(evidencija),
         "neuspesni_pokusaji": stanje.pokusaji_count,
+        "broj_iteracija": razmena.broj_iteracija,
+        "primljeni_kandidati": razmena.broj_primljenih,
+        "poslati_kandidati": razmena.broj_poslatih,
         "razlog_zavrsetka": razlog,
     }
 
@@ -309,6 +326,9 @@ def _ispisi_rezultate(rezultati: list[dict]) -> None:
         print(f"Broj evaluacija: {rezultat['broj_evaluacija']}")
         print(f"Lokalni budzet evaluacija: {rezultat['budzet_evaluacija']}")
         print(f"Lambda mutacije: {rezultat['lambda']:.6g}")
+        print(f"Zavrsenih lokalnih iteracija: {rezultat['broj_iteracija']}")
+        print(f"Primljenih novih kandidata: {rezultat['primljeni_kandidati']}")
+        print(f"Kopija kandidata poslatih susedima: {rezultat['poslati_kandidati']}")
         print(f"Velicina populacije: {rezultat['velicina_populacije']}")
         print(f"Razlog zavrsetka: {rezultat['razlog_zavrsetka']}")
         print(f"Broj resenja u Pareto arhivi: {len(rezultat['arhiva'])}")
@@ -377,6 +397,7 @@ def uporedi_rezime() -> dict:
 
 def main() -> list[dict] | dict:
     """Pokreni izabrani rezim ili poredjenje dva zasebna eksperimenta."""
+    print(f"Topologija razmene: {TOPOLOGIJA}")
     if REZIM_LAMBDA == "poredjenje":
         return uporedi_rezime()
     rezultati = pokreni_procese(pretraga_procesa, REZIM_LAMBDA)
