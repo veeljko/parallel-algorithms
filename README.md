@@ -15,10 +15,3 @@ $env:ENV_FAJL = ".env.jedna_nit"
 py -B main.py
 ```
 
-Cela kampanja sa ista tri semena:
-
-```powershell
-py -B pokreni_merenja.py --semena 42 43 44
-```
-
-Kampanja prvo pokrece provere ispravnosti, zatim meri svih sest konfiguracija i generise izvestaj iz dobijenih rezultata.
