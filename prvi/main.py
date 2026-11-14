@@ -6,6 +6,7 @@ from time import perf_counter
 
 from konfiguracija import (
     N, K, M, BUDZET_EVALUACIJA, LAM, G, BROJ_NITI, REZIM_LAMBDA, TOPOLOGIJA,
+    parametri_programa,
 )
 from procesi import pokreni_procese
 from razmena_kandidata import RazmenaKandidata
@@ -23,6 +24,7 @@ pareto_arhiva: list[str] = []
 # Rangovi i mere svih kandidata iz poslednjeg rangiranja, po sekvenci.
 rangovi: dict[str, int] = {}
 razudjenosti: dict[str, float] = {}
+trajanja_iteracija: list[float] = []
 stanje = StanjeGenerisanja()
 evidencija = stanje.evidencija
 razmena: RazmenaKandidata | None = None
@@ -209,6 +211,7 @@ def next_iteracija() -> list[str]:
     oznacava da je dostignut neki od uslova zaustavljanja. Primljeni kandidati
     ucestvuju u azuriranju, a slanje sledi posle svake E-te zavrsene iteracije.
     """
+    pocetak_iteracije = perf_counter()
     if M < 1:
         raise ValueError("m mora biti pozitivan.")
     if G < 1:
@@ -244,6 +247,7 @@ def next_iteracija() -> list[str]:
     azuriraj(novi_kandidati + primljeni_kandidati)
     if razmena is not None:
         razmena.zavrsi_iteraciju(pareto_arhiva, evidencija, mera_razudjenosti)
+    trajanja_iteracija.append(perf_counter() - pocetak_iteracije)
     # Primljene sekvence ne ulaze u M niti uticu na uslov prekida u optimizuj.
     return novi_kandidati
 
@@ -281,7 +285,11 @@ def optimizuj() -> dict[str, tuple[float, float, float]]:
     pareto_arhiva.clear()
     rangovi.clear()
     razudjenosti.clear()
+    trajanja_iteracija.clear()
+    if razmena is not None:
+        razmena.resetuj_statistiku()
     stanje.broj_evaluacija = 0
+    stanje.broj_zavrsenih_evaluacija = 0
     stanje.max_broj_evaluacija = lokalni_budzet
     stanje.maks_pokusaja = G
     stanje.pokusaji_count = 0
@@ -318,6 +326,7 @@ def pretraga_procesa(
     stanje.max_broj_evaluacija = lokalni_budzet
     stanje.lam = lokalna_lam
     arhiva = optimizuj()
+    poreklo_arhive = {s: razmena.poreklo.get(s, razmena.proces_id) for s in arhiva}
     razlog = (
         "budzet_evaluacija"
         if stanje.broj_evaluacija >= lokalni_budzet
@@ -326,6 +335,7 @@ def pretraga_procesa(
     return {
         "arhiva": arhiva,
         "broj_evaluacija": stanje.broj_evaluacija,
+        "broj_zavrsenih_evaluacija": stanje.broj_zavrsenih_evaluacija,
         "budzet_evaluacija": lokalni_budzet,
         "lambda": stanje.lam,
         "velicina_populacije": len(populacija),
@@ -334,6 +344,16 @@ def pretraga_procesa(
         "broj_iteracija": razmena.broj_iteracija,
         "primljeni_kandidati": razmena.broj_primljenih,
         "poslati_kandidati": razmena.broj_poslatih,
+        "primljene_kopije_kandidata": razmena.broj_primljenih_kopija,
+        "poslate_poruke": razmena.broj_poslatih_poruka,
+        "primljene_poruke": razmena.broj_primljenih_poruka,
+        "poreklo_arhive": poreklo_arhive,
+        "lokalno_evaluirane_sekvence": [s for s in evidencija if s not in razmena.poreklo],
+        "tacke_iz_drugih_procesa": sum(i != razmena.proces_id for i in poreklo_arhive.values()),
+        "trajanja_iteracija_sekundi": list(trajanja_iteracija),
+        "prosecno_trajanje_iteracije_sekundi": (
+            sum(trajanja_iteracija) / len(trajanja_iteracija) if trajanja_iteracija else 0.0
+        ),
         "razlog_zavrsetka": razlog,
     }
 
@@ -348,6 +368,7 @@ def _ispisi_rezultate(rezultati: list[dict]) -> None:
                 print(f"Broj evaluacija: {rezultat.get('broj_evaluacija', 'nepoznat')}")
                 continue
         print(f"Broj evaluacija: {rezultat.get('broj_evaluacija', 'nepoznat')}")
+        print(f"Zavrsenih evaluacija: {rezultat.get('broj_zavrsenih_evaluacija', 'nepoznato')}")
         print(f"Lokalni budzet evaluacija: {rezultat['budzet_evaluacija']}")
         print(f"Lambda mutacije: {rezultat['lambda']:.6g}")
         print(f"Zavrsenih lokalnih iteracija: {rezultat.get('broj_iteracija', 'nepoznato')}")
@@ -381,6 +402,7 @@ def spoji_rezultate(rezultati: list[dict]) -> dict:
     """
     greske = [r for r in rezultati if "greska" in r]
     bez_brojaca = [r["proces_id"] for r in rezultati if "broj_evaluacija" not in r]
+    vremena = [t for r in rezultati for t in r.get("trajanja_iteracija_sekundi", [])]
     return {
         "arhiva": _arhiva_eksperimenta(rezultati),
         "rezultati": rezultati,
@@ -388,6 +410,9 @@ def spoji_rezultate(rezultati: list[dict]) -> dict:
         "potpun": not greske,
         "broj_evaluacija": sum(r.get("broj_evaluacija", 0) for r in rezultati),
         "broj_evaluacija_poznat": not bez_brojaca,
+        "broj_zavrsenih_evaluacija": sum(r.get("broj_zavrsenih_evaluacija", 0) for r in rezultati),
+        "broj_zavrsenih_evaluacija_poznat": all("broj_zavrsenih_evaluacija" in r for r in rezultati),
+        "prosecno_trajanje_iteracije_sekundi": sum(vremena) / len(vremena) if vremena else 0.0,
         "procesi_bez_broja_evaluacija": bez_brojaca,
         "budzet_evaluacija": BUDZET_EVALUACIJA,
     }
@@ -397,6 +422,7 @@ def _izvrsi_eksperiment(rezim: str) -> dict:
     pocetak = perf_counter()
     rezultat = spoji_rezultate(pokreni_procese(pretraga_procesa, rezim))
     rezultat["trajanje_sekundi"] = perf_counter() - pocetak
+    rezultat["parametri"] = {**parametri_programa(), "REZIM_LAMBDA": rezim, "POCETNA_SEKVENCA": pocetna_sekvenca}
     return rezultat
 
 

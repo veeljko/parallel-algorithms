@@ -1,0 +1,23 @@
+test_budzet_i_konkurentna_iteracija (__main__.ProjekatTest.test_budzet_i_konkurentna_iteracija) ... ok
+test_dominacija (__main__.ProjekatTest.test_dominacija) ... ok
+test_duplikati_i_zavrseni_brojac (__main__.ProjekatTest.test_duplikati_i_zavrseni_brojac) ... ok
+test_g_i_mali_prostor (__main__.ProjekatTest.test_g_i_mali_prostor) ... ok
+test_hipervolumen_i_zajednicka_skala (__main__.ProjekatTest.test_hipervolumen_i_zajednicka_skala) ... ok
+test_interval_slanja_i_iskljucen_primalac (__main__.ProjekatTest.test_interval_slanja_i_iskljucen_primalac) ... ok
+test_izvoz_18_pokretanja (__main__.ProjekatTest.test_izvoz_18_pokretanja) ... ok
+test_mutacije_i_ukrstanje (__main__.ProjekatTest.test_mutacije_i_ukrstanje) ... ok
+test_pad_i_timeout (__main__.ProjekatTest.test_pad_i_timeout) ... ok
+test_pocetni_slojevi_i_razudjenost (__main__.ProjekatTest.test_pocetni_slojevi_i_razudjenost) ... ok
+test_prijem_poreklo_i_prosledjivanje (__main__.ProjekatTest.test_prijem_poreklo_i_prosledjivanje) ... ok
+test_procesi_budzet_rng_i_statistika (__main__.ProjekatTest.test_procesi_budzet_rng_i_statistika) ... ok
+test_razudjenost_i_nulti_raspon (__main__.ProjekatTest.test_razudjenost_i_nulti_raspon) ... ok
+test_slojevi_prema_nezavisnoj_proveri (__main__.ProjekatTest.test_slojevi_prema_nezavisnoj_proveri) ... ok
+test_spajanje_prema_direktnoj_proveri (__main__.ProjekatTest.test_spajanje_prema_direktnoj_proveri) ... ok
+test_status_procesa_putuje_kroz_red (__main__.ProjekatTest.test_status_procesa_putuje_kroz_red) ... ok
+test_topologije (__main__.ProjekatTest.test_topologije) ... ok
+test_zavrsen_primalac_i_velika_poruka (__main__.ProjekatTest.test_zavrsen_primalac_i_velika_poruka) ... ok
+
+----------------------------------------------------------------------
+Ran 18 tests in 4.354s
+
+OK

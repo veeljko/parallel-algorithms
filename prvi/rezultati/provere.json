@@ -1,0 +1,7 @@
+{
+  "broj_testova": 18,
+  "uspeh": true,
+  "padovi": [],
+  "greske": [],
+  "evaluator": "zamenski, deterministicki; bez citanja projektnog oceni.py"
+}

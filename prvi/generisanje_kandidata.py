@@ -82,6 +82,7 @@ class StanjeGenerisanja:
 
     evidencija: dict[str, tuple[float, float, float] | None] = field(default_factory=dict)
     broj_evaluacija: int = 0
+    broj_zavrsenih_evaluacija: int = 0
     max_broj_evaluacija: int | None = None
     maks_pokusaja: int = G
     pokusaji_count: int = 0
@@ -102,6 +103,7 @@ def _oceni_rezervisanog_kandidata(
             raise ValueError("Funkcija oceni mora da vrati tacno tri ocene.")
         with stanje.mutex:
             stanje.evidencija[sekvenca] = ocene
+            stanje.broj_zavrsenih_evaluacija += 1
     finally:
         with stanje.mutex:
             if stanje.evidencija.get(sekvenca) is None:

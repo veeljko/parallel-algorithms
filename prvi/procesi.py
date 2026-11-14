@@ -12,7 +12,7 @@ from multiprocessing import get_context
 from os import getpid
 from queue import Empty, Queue
 from threading import Event, Thread
-from time import monotonic
+from time import monotonic, perf_counter
 from traceback import format_exc
 
 from numpy.random import SeedSequence
@@ -60,6 +60,7 @@ def _radnik(
     redovi: list, aktivni,
 ) -> None:
     """Inicijalizuj lokalni RNG jednom i pokreni jednu nezavisnu pretragu."""
+    pocetak_rada = perf_counter()
     try:
         inicijalizuj_rng(seme)
         razmena = RazmenaKandidata(proces_id, redovi, aktivni)
@@ -72,9 +73,13 @@ def _radnik(
             "slucajni_tok": seme.spawn_key,
             "lambda": lokalna_lam,
             "rezim_lambda": rezim,
+            "trajanje_procesa_sekundi": perf_counter() - pocetak_rada,
         })
     except BaseException:
-        izlaz.send({"proces_id": proces_id, "pid": getpid(), "greska": format_exc()})
+        izlaz.send({
+            "proces_id": proces_id, "pid": getpid(), "greska": format_exc(),
+            "trajanje_procesa_sekundi": perf_counter() - pocetak_rada,
+        })
     finally:
         aktivni[proces_id] = 0
         izlaz.close()
@@ -143,8 +148,9 @@ def pokreni_procese(
     poruke = Queue()
     rezultati = []
     redovi = []
-    # Jednobajtne oznake zivotnog ciklusa, bez deljenog stanja pretrage.
-    aktivni = kontekst.RawArray("b", [1] * BROJ_PROCESA)
+    # Spawn pravi lokalnu kopiju svakom radniku. Promene statusa prenose se
+    # iskljucivo kontrolnim porukama kroz njihova sanducad.
+    aktivni = [1] * BROJ_PROCESA
     odbacivaci = {}
     zaustavi_odbacivanje = Event()
 
@@ -159,6 +165,9 @@ def pokreni_procese(
         )
         odbacivaci[proces_id] = nit
         nit.start()
+        for sused in range(BROJ_PROCESA):
+            if aktivni[sused]:
+                redovi[sused].put_nowait({"tip": "zavrsen", "proces_id": proces_id})
 
     def timeout_poruka(proces_id: int) -> dict:
         return {
@@ -267,6 +276,9 @@ def pokreni_procese(
         for nit in odbacivaci.values():
             nit.join(timeout=_VREME_ZA_GASENJE)
         for red in redovi:
+            # Roditelj salje samo kontrolne poruke. Posle gasenja svih radnika
+            # ne treba cekati isporuku neupotrebljivih preostalih obavestenja.
+            red.cancel_join_thread()
             red.close()
         for veza, _, _ in veze.values():
             veza.close()

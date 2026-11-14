@@ -1,0 +1,10 @@
+{
+  "evaluator": "oceni.py",
+  "modul_funkcije": "oceni",
+  "broj_poziva": 200,
+  "razlicitih_sekvenci": 200,
+  "trajanje_uvoza_sekundi": 0.004891299991868436,
+  "trajanje_poziva_sekundi": 0.005201499967370182,
+  "evaluacija_u_sekundi": 38450.44722765185,
+  "opis": "Zaseban serijski uzorak jednopozicionih mutanata, posle uvoza. Nije deo 18 pokretanja ni njihovog B. Rezultat zavisi od uzorka i nije garancija za sve kandidate."
+}

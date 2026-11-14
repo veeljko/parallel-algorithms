@@ -1,0 +1,148 @@
+{
+  "pocetak_utc": "2026-11-14T21:50:12.951397+00:00",
+  "okruzenje": {
+    "sistem": "Windows 11",
+    "arhitektura": "AMD64",
+    "python": "3.12.8",
+    "numpy": "2.2.1",
+    "procesor": "12th Gen Intel(R) Core(TM) i5-1235U",
+    "logicka_jezgra": 12,
+    "fizicka_jezgra": 10
+  },
+  "semena": [
+    42,
+    43,
+    44
+  ],
+  "konfiguracije": {
+    "P1": {
+      "P": 1,
+      "T": 1,
+      "REZIM_LAMBDA": "iste",
+      "TOPOLOGIJA": "prsten",
+      "E": 1
+    },
+    "P2": {
+      "P": 1,
+      "T": 4,
+      "REZIM_LAMBDA": "iste",
+      "TOPOLOGIJA": "prsten",
+      "E": 1
+    },
+    "P3": {
+      "P": 4,
+      "T": 1,
+      "REZIM_LAMBDA": "iste",
+      "TOPOLOGIJA": "prsten",
+      "E": 1
+    },
+    "P4": {
+      "P": 4,
+      "T": 1,
+      "REZIM_LAMBDA": "razlicite",
+      "TOPOLOGIJA": "prsten",
+      "E": 1
+    },
+    "P5": {
+      "P": 4,
+      "T": 1,
+      "REZIM_LAMBDA": "razlicite",
+      "TOPOLOGIJA": "svi_svima",
+      "E": 1
+    },
+    "P6": {
+      "P": 4,
+      "T": 1,
+      "REZIM_LAMBDA": "razlicite",
+      "TOPOLOGIJA": "prsten",
+      "E": 2
+    }
+  },
+  "provere": {
+    "broj_testova": 18,
+    "uspeh": true,
+    "padovi": [],
+    "greske": [],
+    "evaluator": "zamenski, deterministicki; bez citanja projektnog oceni.py"
+  },
+  "implementacija_sha256": {
+    "main.py": "363398c7dbd544055ea7264f4bc94e5163d7acc053b8a9751ed2c47d3bf1dadd",
+    "konfiguracija.py": "665c4046909a6e7d6ae099f72a19d7ae52ecca91a88409aac30e8e6e2fef2aba",
+    "generisanje_kandidata.py": "1f7f3ccc12515301fabcf2d9d07335c60d70f4291af9d610e6a469ed86658f05",
+    "nasumicni_izbor.py": "f215b4fbf45e978a176eaeff9c560f8bbdf1bacd6e692380b4c92d99190a028c",
+    "razmena_kandidata.py": "6ec4d52d3749560fd9af43179d6e437e3467be03babb564f0c45138d20c1878a",
+    "procesi.py": "6210456713a0ba49eccce19d59a52270d2f52668434d5b46937c68d705a84baa",
+    "metrike.py": "99540f10d68c21bfdb158afd89e36feb3d8b8ca03957f33ef73a1b9d54839b92",
+    "izvestavanje.py": "35af13ec5c292514031947c9704f73d6f4d635c0c18eb80c21a5e795f827c0fe",
+    "pokreni_merenja.py": "d03a6048b339966f03e00f3492be0fc9ecd2fd11ef1a50d9e121e9f58decb04f",
+    "test_projekat.py": "5277a488768cc112561a68d3a8ba4a9a5cda544007977186989370ace5db0e06",
+    "kalibracija.py": "3de45115f468aefe6b4254301fb525bd0316788d558c7663c5d561bd168dab41"
+  },
+  "fajlovi": [
+    "P1_seme_42.json",
+    "P1_seme_43.json",
+    "P1_seme_44.json",
+    "P2_seme_42.json",
+    "P2_seme_43.json",
+    "P2_seme_44.json",
+    "P3_seme_42.json",
+    "P3_seme_43.json",
+    "P3_seme_44.json",
+    "P4_seme_42.json",
+    "P4_seme_43.json",
+    "P4_seme_44.json",
+    "P5_seme_42.json",
+    "P5_seme_43.json",
+    "P5_seme_44.json",
+    "P6_seme_42.json",
+    "P6_seme_43.json",
+    "P6_seme_44.json"
+  ],
+  "bazni_parametri": {
+    "B": 1000,
+    "N": 100,
+    "K": 3,
+    "M": 50,
+    "G": 100,
+    "T": 1,
+    "P": 4,
+    "K_RAZMENA": 3,
+    "E": 2,
+    "TOPOLOGIJA": "prsten",
+    "LAM": 2.0,
+    "LAM_MIN": 0.5,
+    "LAM_MAX": 3.5,
+    "REZIM_LAMBDA": "razlicite",
+    "SEME": 42,
+    "TIMEOUT_PROCESA": 3600,
+    "ALFABET": "ACDEFGHIKLMNPQRSTVWY"
+  },
+  "kalibracija_evaluatora": {
+    "evaluator": "oceni.py",
+    "modul_funkcije": "oceni",
+    "broj_poziva": 200,
+    "razlicitih_sekvenci": 200,
+    "trajanje_uvoza_sekundi": 0.004891299991868436,
+    "trajanje_poziva_sekundi": 0.005201499967370182,
+    "evaluacija_u_sekundi": 38450.44722765185,
+    "opis": "Zaseban serijski uzorak jednopozicionih mutanata, posle uvoza. Nije deo 18 pokretanja ni njihovog B. Rezultat zavisi od uzorka i nije garancija za sve kandidate."
+  },
+  "normalizacija": {
+    "lo": [
+      1.0,
+      1.2,
+      1.0
+    ],
+    "hi": [
+      4.5,
+      9.0,
+      3.0
+    ],
+    "referentna_tacka": [
+      -0.1,
+      -0.1,
+      -0.1
+    ],
+    "metod": "Fiksne empirijske granice unije svih konacnih lokalnih i globalnih arhiva potpunih pokretanja."
+  }
+}

@@ -1,9 +1,8 @@
 """Asinhrona razmena ocenjenih kandidata po izabranoj topologiji."""
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from queue import Empty
-from typing import Any
 
 from konfiguracija import E_RAZMENA, K_RAZMENA, TOPOLOGIJA
 
@@ -24,10 +23,24 @@ class RazmenaKandidata:
 
     proces_id: int
     redovi: list
-    aktivni: Any
+    aktivni: list[int]
     broj_iteracija: int = 0
     broj_poslatih: int = 0
     broj_primljenih: int = 0
+    broj_primljenih_kopija: int = 0
+    broj_poslatih_poruka: int = 0
+    broj_primljenih_poruka: int = 0
+    poreklo: dict[str, int] = field(default_factory=dict)
+
+    def resetuj_statistiku(self) -> None:
+        """Nova lokalna pretraga; vec pristigle poruke ostaju u redu."""
+        self.broj_iteracija = 0
+        self.broj_poslatih = 0
+        self.broj_primljenih = 0
+        self.broj_primljenih_kopija = 0
+        self.broj_poslatih_poruka = 0
+        self.broj_primljenih_poruka = 0
+        self.poreklo.clear()
 
     def primi(self, evidencija: dict) -> list[str]:
         """Preuzmi dostupno, bez evaluacije i bez promene lokalnih brojaca."""
@@ -38,12 +51,20 @@ class RazmenaKandidata:
                 poruka = self.redovi[self.proces_id].get_nowait()
             except Empty:
                 break
+            if poruka.get("tip") == "zavrsen":
+                self.aktivni[poruka["proces_id"]] = 0
+                continue
+            self.broj_primljenih_poruka += 1
+            self.broj_primljenih_kopija += len(poruka["kandidati"])
             for sekvenca, ocene in poruka["kandidati"]:
                 """Ovde handlujemo (sekvenca, ocene), preskacemo one poznate"""
                 # Preskoci i ocenjene i rezervisane (None) sekvence.
                 if sekvenca in evidencija:
                     continue
                 evidencija[sekvenca] = tuple(ocene)
+                izvor = poruka.get("poreklo", {}).get(sekvenca, poruka.get("posiljalac"))
+                if izvor is not None:
+                    self.poreklo[sekvenca] = izvor
                 primljeni.append(sekvenca)
         self.broj_primljenih += len(primljeni)
         return primljeni
@@ -76,11 +97,15 @@ class RazmenaKandidata:
         if not izabrani:
             return
         poruka = {
+            "tip": "kandidati",
             "posiljalac": self.proces_id,
             "kandidati": [(s, tuple(evidencija[s])) for s in izabrani],
+            # Sacuvaj prvobitni izvor i kada se kandidat prosledjuje dalje.
+            "poreklo": {s: self.poreklo.get(s, self.proces_id) for s in izabrani},
         }
         for sused in susedi:
             if self.aktivni[sused]:
                 self.redovi[sused].put_nowait(poruka)
+                self.broj_poslatih_poruka += 1
                 # Broj prenetih kopija: isti kandidat za dva suseda broji se 2.
                 self.broj_poslatih += len(izabrani)

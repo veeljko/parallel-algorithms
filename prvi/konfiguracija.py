@@ -95,6 +95,17 @@ BROJ_NITI = T
 BROJ_PROCESA = P
 E_RAZMENA = E
 
+
+def parametri_programa() -> dict:
+    """Snimak stvarno ucitanih parametara za cuvanje uz rezultate."""
+    return {
+        "B": B, "N": N, "K": K, "M": M, "G": G, "T": T, "P": P,
+        "K_RAZMENA": K_RAZMENA, "E": E, "TOPOLOGIJA": TOPOLOGIJA,
+        "LAM": LAM, "LAM_MIN": LAM_MIN, "LAM_MAX": LAM_MAX,
+        "REZIM_LAMBDA": REZIM_LAMBDA, "SEME": SEME,
+        "TIMEOUT_PROCESA": TIMEOUT_PROCESA, "ALFABET": ALFABET,
+    }
+
 if N < 2:
     raise ValueError("N mora biti bar 2.")
 if any(vrednost < 1 for vrednost in (K, M, G, BROJ_NITI, BROJ_PROCESA)):

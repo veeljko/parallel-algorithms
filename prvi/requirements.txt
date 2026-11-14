@@ -1,0 +1,2 @@
+# Verzija koriscena u prilozenim merenjima (Python 3.12.8).
+numpy==2.2.1

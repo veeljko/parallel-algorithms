@@ -1,0 +1,22 @@
+{
+  "uspeh": true,
+  "pokretanja": 18,
+  "zavrsene_evaluacije": 18000,
+  "radnici": 54,
+  "provere": [
+    "parametri P1-P6",
+    "budzet i zavrseni pozivi",
+    "bez lokalnih duplikata",
+    "poreklo arhiva",
+    "vremena iteracija i radnika",
+    "ponovljene evaluacije preko procesa",
+    "Pareto front direktnom obradom unije",
+    "ponovni racun HV i raspona",
+    "CSV redovi",
+    "hash implementacije bez evaluatora",
+    "lokalne Markdown veze"
+  ],
+  "vreme_utc": "2026-11-14T21:44:22.220665+00:00",
+  "manifest_sha256": "d7c4a29921015c45a54c12093a93f223b62437801e10ba33894976f288eaebed",
+  "opis": "Jednokratna zavrsna provera iskljucivo kampanje identifikovane hash-om manifesta."
+}
