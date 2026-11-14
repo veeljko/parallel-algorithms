@@ -59,13 +59,6 @@ def generisi_populaciju() -> list[str]:
     return sekvence
 
 
-def __init__() -> list[str]:
-    """Inicijalizuj populaciju velicine n i kesiraj njene ocene."""
-    populacija[:] = generisi_populaciju()
-    oceni_sekvence(populacija, stanje)
-    return populacija
-
-
 def dominira(
     ocene_a: tuple[float, float, float],
     ocene_b: tuple[float, float, float],

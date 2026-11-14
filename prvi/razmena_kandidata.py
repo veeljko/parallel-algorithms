@@ -14,6 +14,7 @@ def odredi_susede(proces_id: int, broj_procesa: int) -> list[int]:
         return []
     if TOPOLOGIJA == "prsten":
         return [(proces_id + 1) % broj_procesa]
+    """"Vrati svima"""
     return [i for i in range(broj_procesa) if i != proces_id]
 
 
@@ -33,10 +34,12 @@ class RazmenaKandidata:
         primljeni = []
         while True:
             try:
+                """Za trenutnog procesa prikuplja poruku"""
                 poruka = self.redovi[self.proces_id].get_nowait()
             except Empty:
                 break
             for sekvenca, ocene in poruka["kandidati"]:
+                """Ovde handlujemo (sekvenca, ocene), preskacemo one poznate"""
                 # Preskoci i ocenjene i rezervisane (None) sekvence.
                 if sekvenca in evidencija:
                     continue
